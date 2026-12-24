@@ -1,0 +1,181 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Carbon calculator, animated mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+body{background:#ecd3a0;color:#2b211c;font:500 18px/1.35 Gabarito,sans-serif}
+body.carbon{background:#b7cb85}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0}
+#scene{position:absolute;left:0;top:0;image-rendering:pixelated}
+#ui{position:absolute;left:104px;top:82px;width:430px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible{outline:3px solid #b84e2b;outline-offset:3px}
+.pick{display:flex;gap:8px;margin-bottom:24px}
+.pick button{padding:10px 20px;font-weight:700;border:4px solid #2b211c}
+.pick .on{background:#2b211c;color:#faf5ec}
+#num{display:block;margin:12px 0 16px}
+.unit{font-weight:800;font-size:28px;line-height:1.1}.unit sub{font-size:.62em;line-height:0;vertical-align:-.18em}
+.dim{color:#4f4630}
+.say{font-size:23px;line-height:1.2;margin:14px 0;width:380px;min-height:56px;text-wrap:balance;font-variant-numeric:tabular-nums}.say b{font-weight:800;white-space:nowrap}
+.cost{margin:0 0 14px;font-size:20px}.cost b{font-weight:800;font-size:28px}
+.src{display:flex;gap:22px;margin-bottom:10px}.src span{color:#4f4630}.src b{border-bottom:4px solid #b84e2b}
+.row{display:grid;grid-template-columns:70px 210px 80px;gap:12px;align-items:center;height:27px;font-size:17px;font-variant-numeric:tabular-nums}
+.row i{display:block;height:12px;background:#b84e2b}
+#pv{position:fixed;right:16px;top:16px;background:#2b211c;color:#faf5ec;padding:6px 10px;font-size:15px;display:flex;gap:4px}
+#pv button{padding:4px 8px}#pv .on{color:#f3c14b;text-decoration:underline}#pv span{width:1px;background:#6d5e54;margin:4px}
+</style>
+<body><div id="stage"><canvas id="scene"></canvas><div id="ui"></div></div><div id="pv"></div>
+<script>
+// ---------- pixel art
+const P={o:'#db7a53',d:'#bf6240',k:'#2b211c',s:'#e9c877',S:'#cfa753',b:'#c0523a',g:'#5f9150',G:'#447342',l:'#86b566',t:'#7b5640',T:'#5f4030',m:'#8d9aa5',M:'#6b7883',h:'#b9c4cb',w:'#8cc4d6',c:'#fff',y:'#8a6248',r:'#d9574a',f:'#f3c14b'};
+const mk=a=>{const c=document.createElement('canvas');c.width=Math.max(...a.map(r=>r.length));c.height=a.length;const x=c.getContext('2d');a.forEach((r,j)=>[...r].forEach((q,i)=>{if(P[q]){x.fillStyle=P[q];x.fillRect(i,j,1,1)}}));return c};
+const turn=c=>{const o=document.createElement('canvas');o.width=c.height;o.height=c.width;const x=o.getContext('2d');x.translate(c.height,0);x.rotate(Math.PI/2);x.drawImage(c,0,0);return o};
+const HAT=['.......ssssss.......','......ssssssss......','......bbbbbbbb......','..SssssssssssssssS..'];
+const BODY=['...oooooooooooooo...','...oooooooooooooo...','...ooookoooookooo...','...ooookoooookooo...','.ooooookoooookooooo.','.oooooooooooooooooo.','...oooooooooooooo...','...oooooooooooooo...','...dddddddddddddd...'];
+const legs=[['....oo.oo..oo.oo....','....oo.oo..oo.oo....','....oo.oo..oo.oo....'],['...oo..oo...oo..oo..','..oo....oo.oo....oo.','..o......o.o......o.'],['....oo.oo..oo.oo....','.....ooo....ooo.....','.....oo......oo.....'],[]];
+const GUY=legs.map(l=>mk([...HAT,...BODY,...l]));
+const SAP=mk(['.l..g.','.ll.gg','..lgg.','...g..','...g..']);
+const YT=mk(['...lll...','..llggg..','.llggggg.','.lgggggG.','.gggggGG.','..ggGGG..','....t....','....t....']),YP=mk(['...l...','..lgg..','..lgG..','.llggG.','..lgG..','.llggG.','llgggGG','...t...','...t...']);
+const MT=mk(['....lll....','..lllgggg..','.lllgggggg.','.llgggggggG','llggggggggG','lgggggggGGG','.ggggggGGG.','..GGGGGGG..','.....tT....','.....tT....','.....tT....']),MP=mk(['....l....','...lgg...','...lgG...','..llggG..','.llggggG.','...lgG...','..llggG..','.llggggG.','llgggggGG','....t....','....t....']);
+const CACT=mk(['....ll....','...lggG...','...lggG...','lg.lggG...','lg.lggG.lg','lg.lggG.lg','lggglgG.lg','.ggglgGggg','...lggGgg.','...lggG...','...lggG...','...lggG...','...lggG...']),CACS=mk(['..f...','.lggG.','lgggGG','lgggGG','lgggGG','.gggG.']),BUSH=mk(['..t...t.','t..t.t.t','.t.tt.t.','..tttt..']);
+const bk=['.MMMMMMM.','MkkkkkkkM','hmmmmmmmM','hmmmmmmmM','.hmmmmmM.','.hmmmmmM.','.hmmmmmM.','..mmmmM..'],rd=bk.map(r=>r.replace(/h/g,'f').replace(/m/g,'r').replace(/M/g,'b'));
+const four=a=>{const o=[mk(a)];for(let i=0;i<3;i++)o.push(turn(o[i]));return o},BUCK=[four(bk),four(rd)],full=[bk,rd].map(a=>mk(['..wwwww..',...a.map((r,i)=>i===0?r[1]+'wwwwwww'+r[1]:i===1?r[0]+'wwwwwww'+r[0]:r).map((r,i)=>i===0?'.'+r.slice(1,8)+'.':r)]));
+const tip=['..MMM..','.MkkkmM','MkkkmmM','.wkmmM.','ww.mM..'],TIP=[mk(tip),mk(tip.map(r=>r.replace(/m/g,'r').replace(/M/g,'b')))];
+const tb=['cccccccccccccccccccccccccccccc','chhhhhhhhhhhhhhhhhhhhhhhhhhhhc','cwwwwwwwwwwwwwwwwwwwwwwwwwwwwc','.cccccccccccccccccccccccccccc.','.ccccccccccccccccccccccccccch.','.ccccccccccccccccccccccccccch.','.ccccccccccccccccccccccccccch.','..ccccccccccccccccccccccccch..','..cccccccccccccccccccccccchh..','...ccccccccccccccccccccchhh...','....hhhhhhhhhhhhhhhhhhhhhh....','....SS..................SS....','...SSS..................SSS...','...SS....................SS...'];
+const TUB=mk(tb),TUBE=mk(tb.map((r,i)=>i===2?r.replace(/w/g,'h'):r)),TUBF=mk(tb.map((r,i)=>i<3?'':r));
+const SHOVEL=mk(['.T.','.T.','.T.','.T.','.T.','.T.','.T.','.T.','mmm','mmm','mmm','.m.']);
+// ---------- small helpers
+let seed=1;const R=()=>(seed=(seed*16807)%2147483647)/2147483647,hash=n=>{const x=Math.sin(n*127.1)*43758.5453;return x-Math.floor(x)};
+const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),ease=t=>t*t*(3-2*t),mix=(a,b,t)=>a+(b-a)*t;
+const cv=document.getElementById('scene'),g=cv.getContext('2d');let cam={x:0,y:0,S:6},W,H,VW=1440,VH=900;
+const dr=(s,x,y,a=1)=>{g.globalAlpha=a;g.drawImage(s,Math.round(x)-cam.x,Math.round(y)-cam.y);g.globalAlpha=1};
+const rect=(c,x,y,w,h,a=1)=>{g.globalAlpha=a;g.fillStyle=c;g.fillRect(Math.round(x)-cam.x,Math.round(y)-cam.y,w,h);g.globalAlpha=1};
+const shadow=(x,y,w)=>{rect('#2b211c',x+1,y,w-2,1,.18);rect('#2b211c',x,y+1,w,1,.18);rect('#2b211c',x+1,y+2,w-2,1,.18)};
+const tile=(carbon)=>{const n=256,c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),[a,b,d]=carbon?['#b7cb85','#a7be74','#c6d797']:['#ecd3a0','#dfc088','#f5e2b8'];const q=(k,X,Y,w,h)=>{x.fillStyle=k;x.fillRect(X,Y,w,h)};seed=11;q(a,0,0,n,n);
+ for(let i=0;i<n*n/130;i++){const X=R()*(n-18)|0,Y=R()*(n-3)|0,k=R()<.6?b:d;if(carbon){q(k,X,Y,1,2);q(k,X+2,Y,1,2);q(k,X+1,Y+1,1,1)}else{const w=4+R()*7|0;q(k,X,Y,w,1);q(k,X+w,Y+1,w>>1,1)}}
+ if(carbon)for(let i=0;i<22;i++){const X=R()*(n-4)|0,Y=R()*(n-4)|0,k=R()<.5?'#fff6df':'#f3c14b';if(X<114&&Y<134)continue;q(k,X,Y+1,1,1);q(k,X+2,Y+1,1,1);q(k,X+1,Y,1,1);q(k,X+1,Y+2,1,1);q('#e0a13a',X+1,Y+1,1,1)}return c};
+const TILES={carbon:tile(true),water:tile(false)};
+const ground=m=>{const t=TILES[m],ox=((cam.x%256)+256)%256,oy=((cam.y%256)+256)%256;for(let y=-oy;y<H;y+=256)for(let x=-ox;x<W;x+=256)g.drawImage(t,x,y)};
+// how long each repeat takes: slow, then faster and faster
+const pace=(n,d0,r,min,start)=>{const t=[start];for(let i=0,d=d0;i<n;i++){t.push(t[i]+d);d=Math.max(min,d*r)}return t};
+const at=(T,t)=>{let a=0,b=T.length-1;if(t<T[0])return-1;while(a<b){const m=a+b+1>>1;T[m]<=t?a=m:b=m-1}return a};
+
+// ---------- carbon: he plants N trees in a growing spiral
+function carbonScene(L){
+ const N=[2,40,147][L],spots=[],ox=226,oy=98,rest=[[150,84],[121,122],[121,139]][L];seed=7;
+ if(L===0)spots.push([214,102,0,0],[240,112,0,1]);
+ else for(let j=0,y=14;y<178;y+=9.6,j++)for(let x=8;x<282;x+=13.2){const a=x+(j%2)*6.6+R()*2.4-1.2,b=y+R()*2-1;
+  if(a>281||a*5<580+22*Math.sin(b/12)&&b<140)continue;if(a>rest[0]-8&&a<rest[0]+29&&b>rest[1]-2&&b<rest[1]+27)continue;
+  spots.push([a,b,Math.hypot((a-ox)*.8,(b-oy)*1.25),Math.atan2(b-oy,a-ox)])}
+ spots.sort((p,q)=>p[2]-q[2]);spots.length=N;
+ if(L)spots.sort((p,q)=>(p[2]/11|0)-(q[2]/11|0)||p[3]-q[3]);
+ const T=L===0?[1.2,3.4,5.6]:pace(N,1.5,[0,.88,.84][L],[0,.11,.045][L],.9),end=T[N],stand=s=>[s[0]-mix(-2,21,cl((s[0]-130)/40)),s[1]-16];
+ const big=spots.map((s,i)=>i<N*.6&&L>0),pine=spots.map(()=>R()<.35),back=L?1.1:1.5,start=[stand(spots[0])[0]-46,stand(spots[0])[1]+4];
+ const pos=t=>{const i=at(T,t);if(i<0){const s=stand(spots[0]),k=ease(cl(t/T[0]));return[mix(start[0],s[0],k),mix(start[1],s[1],k)]}
+  if(i>=N){const s=stand(spots[N-1]),k=ease(cl((t-end-.35)/back));return[mix(s[0],rest[0]+(L?0:44),k),mix(s[1],rest[1]+(L?0:3),k)]}
+  const s=stand(spots[i]);if(i+1>=N)return s;const n=stand(spots[i+1]),d=T[i+1]-T[i],p=(t-T[i])/d,k=d<.3?p:ease(cl((p-.62)/.38));return[mix(s[0],n[0],k),mix(s[1],n[1],k)]};
+ return{end:end+back+4,S:5,done:t=>{let n=0;for(let i=0;i<N;i++)if(t>=T[i]+(T[i+1]-T[i])*.45)n++;return n/N},
+ draw(t){cam={x:0,y:0,S:5};const things=[],put=(y,f)=>things.push([y,f]);
+  for(let i=0;i<N;i++){const s=spots[i],t0=T[i]+(T[i+1]-T[i])*.45,a=t-t0;if(a<0)break;
+   const wave=t-end-.5-s[2]/70,hop=wave>0&&wave<.22&&L===2?2:0,g1=.7,g2=2.4,fresh=a<.1||(a>g1&&a<g1+.1)||(big[i]&&a>g2&&a<g2+.1)?1:0;
+   const sp=a<g1?SAP:big[i]&&a>g2?(pine[i]?MP:MT):(pine[i]?YP:YT);
+   put(s[1],()=>{if(sp===SAP)rect(P.y,s[0]-4,s[1]-1,8,2);else shadow(s[0]-sp.width/2+1,s[1]-1,sp.width-2);dr(sp,s[0]-sp.width/2,s[1]-sp.height-hop-fresh)})}
+  const p=pos(t),v=pos(t-.05),speed=Math.hypot(p[0]-v[0],p[1]-v[1])/.05,moving=speed>4,i=at(T,t),d=i>=0&&i<N?T[i+1]-T[i]:9,sit=!L&&t>end+back+.6;
+  put(p[1]+16.5,()=>{const fr=sit?3:moving?1+(t*(speed>90?22:9)|0)%2:0,bob=moving&&(t*(speed>90?22:9)|0)%2?1:0;shadow(p[0]+1,p[1]+15,18);
+   if(speed>90){for(let k=3;k;k--){const q=pos(t-k*.022);dr(GUY[1],q[0],q[1],.34/k)}
+    for(let k=1;k<11;k++){const q=pos(t-k*.03),z=hash(k+(t*30|0));rect('#f1e8d2',q[0]+4+z*12,q[1]+15-hash(k*3+(t*30|0))*5,1+z*2|0,1+z*2|0,1-k/12)}}
+   dr(GUY[fr],p[0],p[1]-bob+(sit?3:0));
+   if(d>.3&&i<N&&i>=0&&!moving){const q=(t-T[i])/d,dig=q<.45?Math.abs(Math.sin(q*Math.PI*(d>1?6:4)))*3:0;dr(SHOVEL,p[0]+19,p[1]+3-dig)}
+   else if(d>.3||i>=N)if(!sit)dr(SHOVEL,p[0]-2,p[1]+3-bob);
+   if(sit)for(let k=0;k<3;k++){const z=((t*.45+k/3)%1);if(t<end+back+1.2)break;const x=p[0]+17+z*9+Math.sin(z*9)*1.5,y=p[1]-1-z*17;for(const[a,b]of[[0,0],[1,0],[2,0],[3,0],[2,1],[1,2],[0,3],[1,3],[2,3],[3,3]])rect('#2b211c',x+a,y+b,1,1,1-z)}});
+  things.sort((a,b)=>a[0]-b[0]).forEach(q=>q[1]())}}}
+
+// ---------- water
+const sort=a=>a.sort((p,q)=>p[0]-q[0]).forEach(q=>q[1]());
+function tubScene(){
+ const tx=123,ty=88,gx=161,gy=78,T0=1.8,T1=3.1,J=4.4;
+ return{end:9,S:6,done:t=>cl((t-T0)/.5),draw(t){cam={x:0,y:0,S:6};
+  dr(CACT,218,24);dr(BUSH,98,132);dr(BUSH,204,128);
+  const inTub=t>J+.65,wet=t>T0;shadow(tx+2,ty+13,27);dr(wet?TUB:TUBE,tx,ty);
+  if(wet)for(let i=0;i<4;i++)rect('#e3f4f8',tx+3+((hash(i)*24+t*2)%24),ty+2,2,1);
+  if(!inTub){const j=cl((t-J)/.65),x=mix(gx,tx+5,ease(j)),y=mix(gy,ty-8,j)-Math.sin(j*Math.PI)*22,crouch=t>J-.25&&t<J?1:0;if(!j)shadow(gx+1,gy+15,18);dr(GUY[j?1:0],x,y+crouch);if(j>.6)dr(TUBF,tx,ty)}
+  else{const s=t-J-.65,b=s<.3?Math.round(Math.sin(s/.3*Math.PI)*2):Math.sin(t*1.6)>.6?1:0;dr(GUY[3],tx+5,ty-8+b);dr(TUBF,tx,ty);rect('#8cc4d6',tx+2,ty+2,5,1);rect('#8cc4d6',tx+23,ty+2,5,1);
+   for(let i=0;i<3;i++){const z=(t*.35+i/3)%1;rect('#fffaf0',tx+6+i*9+Math.sin(z*8)*1.5,ty-3-z*16,2,1,.75*(1-z))}}
+  if(t<T0)dr(full[0],gx-9,gy+5);else if(t<T1)dr(TIP[0],gx-8,gy+4)
+  else{const j=cl((t-T1-.3)/.55),x=mix(gx-8,gx+24,j),y=mix(gy+6,gy+9,j)-Math.sin(j*Math.PI)*18;if(j>=1)shadow(gx+24,gy+16,9);dr(BUCK[0][j>0&&j<1?(j*4|0)%4:0],x,y)}}}}
+function lakeScene(L){
+ const hi=L===2,N=hi?300:36,rows=hi?24:8,[cx,cy,rx,ry]=hi?[135,62,39,37]:[134,60,34,21],gx=hi?168:164,gy=hi?75:64,px=hi?247:208,by=hi?122:114;
+ const T=pace(N,1.45,hi?.85:.9,hi?.019:.1,.7);
+ // the last bucket waits for the ending
+ const quit=T[N-1],zoom0=quit+.9,Z=hi?1.5:0,lastGo=hi?zoom0+Z+.9:quit+.8,lastFly=hi?1.7:1.3;
+ seed=5;const slots=[],gs=()=>{let v=0;for(let i=0;i<4;i++)v+=R();return(v-2)*1.73};
+ // random landings: a bucket only climbs where it hits others
+ for(let n=0,tries=0;n<N&&tries<9000;n++,tries++){const k=Math.sqrt(n/N);let best=null;for(let c=0,ok=0;c<60&&ok<2;c++){
+   const x=px+gs()*(hi?mix(9,41,k):mix(5,14,k)),y=by+gs()*(hi?mix(7,39,k):mix(4,13,k));let z=0;
+   for(const q of slots)if(Math.abs(q[7]-x)<7&&Math.abs(q[6]-y)<5)z=Math.max(z,q[1]+5);
+   const X=x-4.5,Yt=y-8-z;
+   if(x<(hi?60:100)||x>(hi?305:233)||y<(hi?-30:72)||y>(hi?216:146))continue;
+   if(X<gx+24&&X+9>gx-12&&Yt<gy+19&&y>gy-6)continue;
+   if(Math.hypot((x-cx)/(rx+7),(y-4-cy)/(ry+7))<1.04||Math.hypot((x-cx)/(rx+4),(Yt+4-cy)/(ry+4))<1)continue;
+   ok++;if(!best||z<best[1])best=[n,z,Math.round(X),Math.round(Yt),0,R()<.4?0:1+(R()*3|0),y,x]}
+  if(best)slots.push(best);else n--}
+ // the last throw goes to the highest bucket on the heap
+ {let m=0;slots.forEach((q,i)=>{if(q[1]>slots[m][1])m=i});slots.push(slots.splice(m,1)[0])}
+ const wob=a=>1+.05*Math.sin(a*3+1.3)+.035*Math.sin(a*5+2.6)+.02*Math.sin(a*9),d=(x,y,k)=>{const u=(x-cx)/rx,v=(y-cy)/ry;return Math.hypot(u,v)/(k*wob(Math.atan2(v,u)))};
+ const inside=(x,y,f)=>f>0&&d(x,y,.93)<1&&d(x,y-(1-f)*ry*.3-3*f,.12+.81*f)<1;
+ const LV=30,cache={},x0=cx-rx*1.15|0,y0=cy-ry*1.15|0,lw=rx*2.3|0,lh=ry*2.3|0,lake=q=>{if(cache[q])return cache[q];const f=q/LV,c=document.createElement('canvas');c.width=lw;c.height=lh;const x=c.getContext('2d');
+  for(let j=0;j<lh;j++)for(let i=0;i<lw;i++){const X=x0+i,Y=y0+j;if(d(X,Y,1)>=1)continue;let k='#cda56c';if(d(X,Y,.93)<1){k=d(X,Y-4,.93)<1?'#c0935a':'#a97f4c';if(k==='#c0935a'&&(((X*3+Math.floor(Y/5)*7)%17===0)||(Y%7===0&&(X+Y*2)%13<5)))k='#ad824e'}
+   if(inside(X,Y,f))k=inside(X,Y-2,f)?'#a5d3e0':'#73b0c4';x.fillStyle=k;x.fillRect(i,j,1,1)}return cache[q]=c};
+ const glints=[...Array(70)].map(()=>[cx+(R()*2-1)*rx,cy+(R()*2-1)*ry,3+R()*4|0,R()]);
+ const fly=i=>{const v=T[i+1]-T[i];return cl(.45+v*.35,.45,.8)};
+ const props=hi?[[CACT,122,118],[BUSH,40,136],[CACT,20,178],[BUSH,226,186],[BUSH,96,-50]]:[[CACT,108,112],[BUSH,212,30],[BUSH,46,132]];
+ const out=t=>i=>t>=T[i+1];
+ return{end:lastGo+lastFly+1,S:6,done:t=>{const i=at(T,Math.min(t,quit));const c=t>=lastGo?N:Math.min(N-1,Math.max(0,i));return c/N},
+ draw(t){
+  if(hi){const k=cl((t-zoom0)/Z),S=smooth?mix(6,3,ease(k)):6-Math.min(3,t<zoom0?0:1+Math.floor((t-zoom0)/(Z/3)));setCam(Math.round(gx-gx*6/S),Math.round(gy-gy*6/S),S)}else setCam(0,0,6);
+  ground('water');
+  const tt=Math.min(t,quit),i=at(T,tt),dur=i>=0&&i<N-1?T[i+1]-T[i]:9,p=i>=0?cl((tt-T[i])/dur):0,working=t>=T[0]&&t<quit,fast=dur<.16;
+  const f=cl((Math.max(0,i)+(working&&p>=.5?1:0))/(N-1)),f2=i<0?0:.1+.9*Math.pow(f,.6),q=i<0||(i===0&&p<.5)?0:Math.max(1,Math.round(f2*LV)),F=q/LV;
+  dr(lake(q),x0,y0);
+  for(const[a,b,w,h]of glints)if(((t*.35+h)%1)<.55&&inside(a-1,b-3,F)&&inside(a+w+1,b,F)&&inside(a,b+2,F))rect(h<.6?'#92c7d7':'#c9e7ee',a+Math.sin(t+h*6),b,w,1);
+  for(const[s,x,y]of props)if(s)dr(s,x,y);
+  const things=[],put=(y,h)=>things.push([y,h]);
+  // buckets: landed on the pile, or still in the air
+  let landed=0,m=0;const air=[];for(let n=0;n<N-1;n++){if(t<T[n+1])break;const a=(t-T[n+1])/fly(n),s=slots[n];if(a>=1){landed++;put(s[6]+s[1]*.001,()=>{if(!s[1])shadow(s[2],s[3]+7,9);dr(BUCK[0][s[5]],s[2],s[3]-((a-1)*fly(n)<.06?1:0))})}else air.push([n,a,s])}
+  for(const[n,a,s]of air)put(900+n,()=>{const x=mix(gx+2,s[2],a),y=mix(gy-4,s[3],a)-Math.sin(a*Math.PI)*(24+hash(n)*16);dr(BUCK[s[4]][(a*7|0)%4],x,y)});
+  const shake=working&&dur<.35?(t*30|0)%2:0,X=gx+(fast?shake:0),arrive=lastGo+lastFly;
+  put(gy+17,()=>{shadow(gx+1,gy+15,18);if(working&&fast)for(let k=1;k<3;k++)dr(GUY[1],gx+(hash(k+(t*30|0))-.5)*5,gy-hash(k*9+(t*30|0))*2,.25);
+   dr(GUY[working&&dur<.35?1+(t*24|0)%2:0],X,gy-(shake&&!fast?1:0));
+   const col=slots[Math.max(0,Math.min(i,N-1))][4],isFull=fast?(t*14|0)%2===0:p<.5;
+   if(t<T[0]||(working&&isFull))dr(full[col],X-9,gy+5);else if(working){if(fast||p<.86)dr(TIP[col],X-8,gy+4);else dr(BUCK[col][0],X-8,gy-2)}
+   else if(t<lastGo&&(t<zoom0-.2||!hi||t>zoom0+Z))dr(BUCK[0][0],X-9,gy+6)});
+  if(t>=lastGo){const s=slots[N-1],a=cl((t-lastGo)/lastFly);
+   if(hi)put(2000,()=>dr(BUCK[0][a<1?(a*11|0)%4:0],mix(gx+2,s[2],a),mix(gy-4,s[3],a)-Math.sin(a*Math.PI)*26));
+   else put(2000,()=>dr(BUCK[0][a<1?(a*9|0)%4:2],gx+5.5,mix(gy-4,gy-4,a)-Math.sin(a*Math.PI)*58+(a>=1&&t<arrive+.1?1:0)))}
+  sort(things)}}}
+
+// ---------- page
+const q=new URLSearchParams(location.search);let mode=q.get('m')||'water',L=+(q.get('l')??2),smooth=q.get('z')==='smooth',scene,t0=0,last='';
+const setCam=(x,y,S)=>{cam={x,y,S};const w=Math.ceil(VW/S)+1,h=Math.ceil(VH/S)+1;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}cv.style.width=w*S+'px';cv.style.height=h*S+'px';W=w;H=h;g.imageSmoothingEnabled=false};
+const FONT={0:'0111110 1111111 1100011 1100011 1100011 1100011 1100011 1111111 0111110',1:'0011100 0111100 1111100 0011100 0011100 0011100 0011100 1111111 1111111',2:'0111110 1111111 1100011 0000011 0011111 0111110 1110000 1111111 1111111',3:'1111110 1111111 0000011 0011111 0011111 0000011 0000011 1111111 1111110',4:'1100011 1100011 1100011 1100011 1111111 1111111 0000011 0000011 0000011',5:'1111111 1111111 1100000 1111110 1111111 0000011 0000011 1111111 1111110',6:'0111110 1111110 1100000 1111110 1111111 1100011 1100011 1111111 0111110',7:'1111111 1111111 0000011 0000111 0001110 0011100 0011100 0011100 0011100',8:'0111110 1111111 1100011 1111111 0111110 1100011 1100011 1111111 0111110',9:'0111110 1111111 1100011 1100011 1111111 0111111 0000011 0111111 0111110',',':'00 00 00 00 00 00 11 11 01'};
+const DATA={carbon:[{n:12,lo:4,hi:36,c:.42,b:[7,4,1],u:2},{n:240,lo:72,hi:720,c:8.4,b:[131,76,18],u:40},{n:882,lo:265,hi:2646,c:30.87,b:[482,279,65],u:147}],water:[{n:10,b:[6,3,1],u:1},{n:360,b:[197,114,27],u:36},{n:3000,b:[1640,949,221],u:300}]};
+const $=i=>document.getElementById(i),nf=v=>v.toLocaleString('en');
+function ui(){const D=DATA[mode][L],c=mode==='carbon';document.body.className=mode;last='';
+ $('ui').innerHTML=`<div class="pick"><button data-m="carbon" class="${c?'on':''}">Carbon</button><button data-m="water" class="${c?'':'on'}">Water</button></div><div>Your usage, annualised</div><canvas id="num" role="img" aria-label="${nf(D.n)}"></canvas>
+<div class="unit">${c?'kg CO<sub>2</sub>e per year':'litres of water per year'}</div><div class="dim">${c?`Likely ${D.lo} to ${nf(D.hi)} kg`:'Example number, water isn’t calculated yet'}</div>
+<div class="say">${c?'You will need to plant <b id="cnt"></b> to offset your carbon this year.':'You will use <b id="cnt"></b> of water this year.'}</div>${c?`<div class="cost"><b>$${D.c.toFixed(2)}</b> a year to offset</div>`:''}
+<div class="src"><span>By plan</span><b>My usage</b></div>${['Opus','Sonnet','Fable'].map((m,i)=>`<div class="row"><span>${m}</span><i id="b${i}"></i><span id="v${i}"></span></div>`).join('')}`;
+ $('pv').innerHTML=['Small','Medium','High'].map((n,i)=>`<button data-l="${i}" class="${i===L?'on':''}">${n}</button>`).join('')+'<span></span>'+(!c&&L===2?`<button data-z="0" class="${smooth?'':'on'}">Snap zoom</button><button data-z="1" class="${smooth?'on':''}">Smooth zoom</button><span></span>`:'')+'<button data-r="1">Play again</button>'}
+function count(k){const D=DATA[mode][L],c=mode==='carbon',n=Math.round(D.n*k),u=Math.round(D.u*k),key=n+'|'+u;if(key===last)return;last=key;
+ $('cnt').textContent=c?`${u} tree${u===1?'':'s'}`:`${u} bucket${u===1?'':'s'}`;D.b.forEach((v,i)=>{$('b'+i).style.width=v/D.b[0]*k*100+'%';$('v'+i).textContent=nf(Math.round(v*k))+(c?' kg':' L')});
+ const cell=nf(D.n).length>3?12:15,gl=[...nf(n)].map(x=>FONT[x].split(' ')),nc=$('num');nc.width=gl.reduce((a,x)=>a+x[0].length+1,-1)*cell;nc.height=9*cell;const x=nc.getContext('2d');x.fillStyle='#2b211c';let o=0;gl.forEach(r=>{r.forEach((s,j)=>[...s].forEach((v,i)=>v==='1'&&x.fillRect((o+i)*cell,j*cell,cell,cell)));o+=r[0].length+1})}
+function frame(t){if(mode==='carbon'||L===0){setCam(0,0,scene.S);ground(mode)}scene.draw(t);count(scene.done(t))}
+function play(){scene=mode==='carbon'?carbonScene(L):L?lakeScene(L):tubScene();ui();t0=performance.now()}
+function size(){const k=Math.min(innerWidth/1440,innerHeight/900);VW=innerWidth/k;VH=innerHeight/k;$('stage').style.transform=`scale(${k})`}
+addEventListener('resize',size);
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(d.m)mode=d.m;if(d.l)L=+d.l;if(d.z)smooth=d.z==='1';play()});
+size();play();
+const still=q.get('t'),calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(still!==null){if(q.has('bare'))$('pv').remove();frame(still==='end'?scene.end:+still);document.body.dataset.info=JSON.stringify({end:scene.end,done:scene.done(scene.end)})}
+else(function loop(){requestAnimationFrame(loop);frame(calm?scene.end:(performance.now()-t0)/1000)})();
+</script></body></html>
